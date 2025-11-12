@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merigeta football prediction</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* New Light Theme & Pitch Green Accent */
+        :root {
+            --primary-color: #10B981; /* Pitch Green */
+            --primary-dark: #059669;
+            --bg-light: #F9FAFB; /* Off-White Background */
+            --card-bg: #FFFFFF;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-light);
+        }
+        .match-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+            border-left: 5px solid var(--primary-color);
+        }
+        .match-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .prediction-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.3rem 0.7rem;
+            font-weight: 700;
+            border-radius: 9999px;
+            font-size: 0.85rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        /* Status Badges */
+        .status-upcoming { background-color: #6B7280; color: white; }
+        .status-live { background-color: #EF4444; color: white; animation: pulse-red 2s infinite; }
+        .status-finished { background-color: #4B5563; color: white; }
+        
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Prediction Pills (same as before) */
+        .prediction-pill-win { background-color: #22c55e; color: white; }
+        .prediction-pill-loss { background-color: #ef4444; color: white; }
+        .prediction-pill-draw { background-color: #f97316; color: white; }
+        
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+        }
+        /* Animation for the deep dive button */
+        .deep-dive-btn {
+            transition: all 0.2s ease;
+        }
+        .deep-dive-btn-green {
+            background-color: var(--primary-color);
+        }
+        .deep-dive-btn-green:hover {
+            background-color: var(--primary-dark);
+            box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.5);
+        }
+        .deep-dive-btn-gray {
+            background-color: #4B5563; /* Gray-700 */
+        }
+        .deep-dive-btn-gray:hover {
+            background-color: #1F2937; /* Gray-900 */
+            box-shadow: 0 4px 6px -1px rgba(75, 85, 99, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-900 p-4 md:p-8">
+
+    <!-- Header and Filters -->
+    <header class="mb-8">
+        <h1 class="text-4xl font-extrabold text-gray-900 mb-2 flex items-center">
+            <span class="mr-3 p-2 rounded-lg text-white" style="background-color: var(--primary-color);">⚽</span>
+            Merigeta football prediction
+        </h1>
+        <p class="text-gray-600 mb-6">View upcoming football matches with intelligence-driven predictions and track past performance.</p>
+
+        <div class="flex flex-col md:flex-row gap-4 mb-8">
+            <!-- Toggle Button -->
+            <button id="toggleView" class="w-full md:w-auto px-6 py-3 font-semibold rounded-xl transition-all shadow-md text-white deep-dive-btn deep-dive-btn-green">
+                Show Upcoming Matches
+            </button>
+
+            <!-- League Filter -->
+            <select id="leagueFilter" class="w-full md:w-auto px-4 py-3 bg-white text-gray-800 border border-gray-300 rounded-xl shadow-md focus:ring-green-600 focus:border-green-600 appearance-none cursor-pointer">
+                <option value="All">🌐 All Leagues</option>
+            </select>
+        </div>
+    </header>
+
+    <!-- Accuracy/Stats Panel (Only visible for Past Matches) -->
+    <div id="statsPanel" class="bg-white p-6 rounded-2xl shadow-xl border border-gray-200 mb-8 hidden">
+        <h2 class="text-2xl font-bold text-gray-800 mb-4 flex items-center">
+            <i data-lucide="bar-chart-3" class="w-6 h-6 mr-2 text-green-600"></i> Past Prediction Accuracy
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-gray-50 p-4 rounded-xl text-center border border-gray-200">
+                <p class="text-gray-500 text-sm">Total Tracked</p>
+                <p id="statTotal" class="text-3xl font-extrabold text-gray-900 mt-1">0</p>
+            </div>
+            <div class="bg-gray-50 p-4 rounded-xl text-center border border-gray-200">
+                <p class="text-gray-500 text-sm">Successful Calls</p>
+                <p id="statSuccess" class="text-3xl font-extrabold text-green-600 mt-1">0</p>
+            </div>
+            <div class="bg-gray-50 p-4 rounded-xl text-center border border-gray-200">
+                <p class="text-gray-500 text-sm">Accuracy Rate</p>
+                <p id="statAccuracy" class="text-3xl font-extrabold text-green-600 mt-1">0%</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Match Grid -->
+    <div id="matchGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <!-- Match Cards will be injected here by JavaScript -->
+        <div class="col-span-full text-center py-10 text-gray-500" id="loadingMessage">
+            Loading matches...
+        </div>
+    </div>
+    
+    <!-- Deep Dive Modal -->
+    <div id="deepDiveModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay hidden">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl transform transition-all scale-100 border border-gray-200">
+            <!-- Modal Header -->
+            <div class="p-6 border-b border-gray-200 flex justify-between items-center">
+                <h3 id="modalHeaderTitle" class="text-2xl font-bold text-gray-900 flex items-center">
+                    <!-- Title updated dynamically by JS -->
+                    <i data-lucide="brain-circuit" class="w-6 h-6 mr-3 text-green-600"></i>
+                    AI Analysis
+                </h3>
+                <button onclick="closeModal()" class="text-gray-500 hover:text-gray-900 transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <!-- Modal Body (Prediction Details) -->
+            <div class="p-6">
+                <h4 id="modalMatchTitle" class="text-xl font-semibold mb-3 text-gray-800"></h4>
+                
+                <div id="modalPredictionSummary" class="bg-green-50 p-4 rounded-xl border border-green-200 mb-4 text-gray-900">
+                    <!-- Summary details will be populated here -->
+                </div>
+
+                <div class="text-lg font-medium text-gray-900 mb-3 flex items-center">
+                    <i id="rationaleIcon" data-lucide="message-square" class="w-5 h-5 mr-2 text-green-600"></i>
+                    <span id="rationaleTitle">AI Rationale</span>
+                </div>
+                
+                <div id="modalContent" class="text-gray-700 text-sm">
+                    <!-- Placeholder for loading or content -->
+                    <div id="analysisLoading" class="flex items-center justify-center p-8 text-green-600 hidden">
+                        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Generating real-time analysis with Google Search grounding...
+                    </div>
+                    <div id="analysisContent">
+                        <!-- AI analysis text goes here -->
+                    </div>
+                </div>
+
+                <!-- Grounding Sources -->
+                <div id="sourceLinks" class="mt-4 pt-4 border-t border-gray-200 text-xs text-gray-500 hidden">
+                    <p class="font-bold mb-1">🔍 Grounding Sources:</p>
+                    <ul id="sourceList" class="space-y-1"></ul>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Global variables for Firebase setup (Required but not used for this static app)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        const API_KEY = ""; // Placeholder for Canvas environment
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+
+        // Status Map
+        const STATUS = {
+            UPCOMING: 0,
+            LIVE: 1,
+            FINISHED: 2
+        };
+        const STATUS_TEXT = {
+            [STATUS.UPCOMING]: 'UPCOMING',
+            [STATUS.LIVE]: 'LIVE',
+            [STATUS.FINISHED]: 'FINISHED'
+        };
+
+        // --- Simulated Data (Updated with Status and Score Objects) ---
+        let simulatedMatches = [
+            // LIVE Match (Will be updated by setInterval)
+            { id: 1, league: "Premier League", homeTeam: "Liverpool", awayTeam: "Man City", date: "2025-11-23", time: "19:30", status: STATUS.LIVE, score: { home: 1, away: 0 }, prediction: { winner: "Liverpool", confidence: 65, odds: 2.10, tip: "Home Win & Over 2.5 Goals" } },
+            // UPCOMING
+            { id: 2, league: "La Liga", homeTeam: "Barcelona", awayTeam: "Real Madrid", date: "2025-11-24", time: "18:00", status: STATUS.UPCOMING, score: { home: null, away: null }, prediction: { winner: "Draw", confidence: 55, odds: 3.40, tip: "Correct Score: 1-1" } },
+            // FINISHED (Recently completed match shown in Upcoming list)
+            { id: 3, league: "Bundesliga", homeTeam: "Bayern Munich", awayTeam: "Dortmund", date: "2025-11-25", time: "20:30", status: STATUS.FINISHED, score: { home: 3, away: 1 }, prediction: { winner: "Bayern Munich", confidence: 90, odds: 1.25, tip: "Bayern to Score in Both Halves" } },
+            { id: 4, league: "Serie A", homeTeam: "AC Milan", awayTeam: "Juventus", date: "2025-11-26", time: "17:45", status: STATUS.UPCOMING, score: { home: null, away: null }, prediction: { winner: "Juventus", confidence: 50, odds: 2.50, tip: "Away Win (DNB)" } },
+            { id: 5, league: "Ligue 1", homeTeam: "PSG", awayTeam: "Monaco", date: "2025-11-27", time: "21:00", status: STATUS.UPCOMING, score: { home: null, away: null }, prediction: { winner: "PSG", confidence: 80, odds: 1.50, tip: "Over 3.5 Goals" } },
+            
+            // FINISHED (Historical, Tracked Predictions - only shown in Past view)
+            { id: 6, league: "Premier League", homeTeam: "Chelsea", awayTeam: "Tottenham", date: "2025-11-01", status: STATUS.FINISHED, score: { home: 2, away: 0 }, prediction: { winner: "Chelsea", confidence: 70, odds: 1.80, tip: "Home Win" }, result: { homeScore: 2, awayScore: 0, winner: "Chelsea", correctPrediction: true } },
+            { id: 7, league: "La Liga", homeTeam: "Athletic Bilbao", awayTeam: "Real Sociedad", date: "2025-11-02", status: STATUS.FINISHED, score: { home: 1, away: 1 }, prediction: { winner: "Draw", confidence: 60, odds: 3.20, tip: "Under 2.5 Goals" }, result: { homeScore: 1, awayScore: 1, winner: "Draw", correctPrediction: true } },
+            { id: 8, league: "Bundesliga", homeTeam: "RB Leipzig", awayTeam: "Leverkusen", date: "2025-11-03", status: STATUS.FINISHED, score: { home: 1, away: 3 }, prediction: { winner: "RB Leipzig", confidence: 55, odds: 2.20, tip: "Home Win or Draw" }, result: { homeScore: 1, awayScore: 3, winner: "Leverkusen", correctPrediction: false } },
+            { id: 9, league: "Serie A", homeTeam: "Napoli", awayTeam: "Inter Milan", date: "2025-11-04", status: STATUS.FINISHED, score: { home: 0, away: 1 }, prediction: { winner: "Inter Milan", confidence: 50, odds: 2.70, tip: "Away Win" }, result: { homeScore: 0, awayScore: 1, winner: "Inter Milan", correctPrediction: true } },
+            { id: 10, league: "Ligue 1", homeTeam: "Lille", awayTeam: "Marseille", date: "2025-11-05", status: STATUS.FINISHED, score: { home: 2, away: 2 }, prediction: { winner: "Lille", confidence: 45, odds: 2.40, tip: "Both Teams To Score" }, result: { homeScore: 2, awayScore: 2, winner: "Draw", correctPrediction: false } },
+        ];
+        
+        const leagueEmojis = {
+            "Premier League": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "La Liga": "🇪🇸", "Bundesliga": "🇩🇪",
+            "Serie A": "🇮🇹", "Ligue 1": "🇫🇷", "All": "🌐"
+        };
+        
+        let currentView = 'upcoming'; // 'upcoming' or 'past'
+        let liveScoreInterval = null;
+
+        // --- Live Score Simulation ---
+
+        function updateLiveScores() {
+            // Find the one match set to LIVE (ID 1 in this simulation)
+            const liveMatch = simulatedMatches.find(m => m.status === STATUS.LIVE);
+            if (liveMatch) {
+                // Randomly add a goal to either team every few seconds
+                if (Math.random() < 0.5) {
+                    liveMatch.score.home += 1;
+                } else {
+                    liveMatch.score.away += 1;
+                }
+                // Optional: after a few updates, change status to FINISHED
+                if (liveMatch.score.home + liveMatch.score.away > 3 && Math.random() < 0.3) {
+                    liveMatch.status = STATUS.FINISHED;
+                    // Calculate and set the result object for accuracy tracking
+                    liveMatch.result = { 
+                        homeScore: liveMatch.score.home, 
+                        awayScore: liveMatch.score.away, 
+                        winner: liveMatch.score.home > liveMatch.score.away ? liveMatch.homeTeam : liveMatch.score.away > liveMatch.score.home ? liveMatch.awayTeam : 'Draw',
+                        correctPrediction: liveMatch.prediction.winner === (liveMatch.score.home > liveMatch.score.away ? liveMatch.homeTeam : liveMatch.score.away > liveMatch.score.home ? liveMatch.awayTeam : 'Draw')
+                    };
+                    clearInterval(liveScoreInterval);
+                }
+            }
+            renderMatches();
+        }
+
+        function startLiveUpdateSimulation() {
+            if (liveScoreInterval) clearInterval(liveScoreInterval);
+            // Update score every 4 seconds
+            liveScoreInterval = setInterval(updateLiveScores, 4000);
+        }
+        
+        // --- Utility Functions ---
+
+        function getTeamIcon(teamName) {
+            const initials = teamName.split(' ').map(n => n[0]).join('').toUpperCase();
+            const colorMap = {
+                'Liverpool': 'text-red-600', 'Man City': 'text-blue-500', 'Barcelona': 'text-purple-600',
+                'Real Madrid': 'text-gray-900', 'Bayern Munich': 'text-red-700', 'Dortmund': 'text-yellow-600',
+                'Chelsea': 'text-blue-700', 'Tottenham': 'text-gray-700', 'PSG': 'text-blue-900',
+                'Juventus': 'text-gray-900', 'AC Milan': 'text-red-800', 'Napoli': 'text-sky-500',
+                'Inter Milan': 'text-blue-900', 'Lille': 'text-red-600', 'Marseille': 'text-blue-700',
+                'RB Leipzig': 'text-red-500', 'Leverkusen': 'text-red-900', 'Athletic Bilbao': 'text-red-700',
+                'Real Sociedad': 'text-blue-700', 'Monaco': 'text-red-700'
+            };
+            const defaultColor = 'text-gray-500';
+            
+            return `<div class="w-10 h-10 ${colorMap[teamName] || defaultColor} bg-gray-100 flex items-center justify-center font-bold text-lg rounded-full border border-gray-300 shadow-sm">
+                ${initials.substring(0, 2)}
+            </div>`;
+        }
+
+        function getPredictionPill(match) {
+            const prediction = match.prediction;
+            let styleClass = 'prediction-pill-draw';
+            let icon = `<i data-lucide="minus" class="w-4 h-4 mr-1"></i>`;
+            let text = 'Draw';
+            let winnerTeam = prediction.winner;
+            let isPastPrediction = match.status === STATUS.FINISHED && match.result; // Has accuracy tracked data
+
+            // 1. Check for Historical Accuracy (Past View)
+            if (isPastPrediction) {
+                const predictionCorrect = match.result.correctPrediction;
+                if (predictionCorrect) {
+                    styleClass = 'bg-green-600 text-white';
+                    icon = `<i data-lucide="check" class="w-4 h-4 mr-1"></i>`;
+                    text = 'SUCCESS';
+                } else {
+                    styleClass = 'bg-red-600 text-white';
+                    icon = `<i data-lucide="x" class="w-4 h-4 mr-1"></i>`;
+                    text = 'FAILED';
+                }
+            } 
+            // 2. Check for Upcoming Tip (Upcoming/Live/Finished, but not tracked in Past View)
+            else if (winnerTeam !== 'Draw') {
+                styleClass = winnerTeam === match.homeTeam ? 'prediction-pill-win' : 'prediction-pill-loss';
+                icon = winnerTeam === match.homeTeam ? `<i data-lucide="home" class="w-4 h-4 mr-1"></i>` : `<i data-lucide="plane" class="w-4 h-4 mr-1"></i>`;
+                text = `${winnerTeam.split(' ')[0]} Win`;
+            } else {
+                styleClass = 'prediction-pill-draw';
+                icon = `<i data-lucide="minus" class="w-4 h-4 mr-1"></i>`;
+                text = 'Draw';
+            }
+
+            return `<span class="prediction-pill ${styleClass}">${icon}${text}</span>`;
+        }
+
+        function getStatusBadge(status) {
+            const text = STATUS_TEXT[status];
+            const className = `status-${text.toLowerCase()}`;
+            const icon = status === STATUS.LIVE ? `<i data-lucide="zap" class="w-3 h-3 mr-1"></i>` : 
+                         status === STATUS.FINISHED ? `<i data-lucide="flag-checkered" class="w-3 h-3 mr-1"></i>` : 
+                         `<i data-lucide="calendar" class="w-3 h-3 mr-1"></i>`;
+            
+            return `<span class="inline-flex items-center text-xs font-bold px-3 py-1 rounded-full shadow-sm ${className}">${icon}${text}</span>`;
+        }
+        
+        // --- Core Rendering Functions ---
+
+        function renderMatchCard(match) {
+            const isTrackedPastMatch = match.status === STATUS.FINISHED && match.result;
+            
+            // Determine card color accent based on match outcome/status
+            let borderAccentColor = 'border-green-600';
+            if (isTrackedPastMatch) {
+                borderAccentColor = match.result.correctPrediction ? 'border-green-600' : 'border-red-600';
+            } else if (match.status === STATUS.LIVE) {
+                borderAccentColor = 'border-red-500';
+            }
+            
+            let scoreDisplay, timeInfo, buttonHTML = '';
+
+            if (match.status === STATUS.UPCOMING) {
+                scoreDisplay = `<div class="text-xl font-bold text-gray-400">vs</div>`;
+                timeInfo = `<span class="text-sm font-medium text-gray-500">${match.date} @ ${match.time}</span>`;
+                buttonHTML = `<button onclick="openAnalysisModal(${match.id}, 'PREDICTION')" class="px-5 py-2 text-white font-bold rounded-full text-xs hover:shadow-lg transition-all deep-dive-btn deep-dive-btn-green">
+                                View Deep Dive
+                              </button>`;
+            } else {
+                // LIVE or FINISHED
+                const scoreClass = match.status === STATUS.LIVE ? 'text-red-500 font-extrabold animate-pulse' : 'text-gray-900 font-extrabold';
+                scoreDisplay = `
+                    <div class="text-3xl ${scoreClass} bg-gray-100 px-3 py-1 rounded-lg border border-gray-300 shadow-inner">
+                        ${match.score.home} - ${match.score.away}
+                    </div>
+                `;
+                if (match.status === STATUS.LIVE) {
+                     timeInfo = `<span class="text-sm font-medium text-red-500">In Play</span>`;
+                } else {
+                     // FINISHED
+                    timeInfo = `<span class="text-sm font-medium text-gray-500">Final Result</span>`;
+                    if (!isTrackedPastMatch) {
+                         buttonHTML = `<span class="text-xs text-gray-400">Match Concluded</span>`;
+                    }
+                }
+            }
+
+            // New feature: Post-Match Review button for Past Tracked Matches
+            if (isTrackedPastMatch) {
+                const analysisType = match.result.correctPrediction ? 'Success' : 'Failure';
+                const buttonText = `✨ Review ${analysisType}`;
+                 buttonHTML = `
+                    <div class="text-center mt-3">
+                        <button onclick="openAnalysisModal(${match.id}, 'REVIEW')" class="px-5 py-2 text-white font-bold rounded-full text-xs hover:shadow-lg transition-all deep-dive-btn deep-dive-btn-gray">
+                            ${buttonText}
+                        </button>
+                    </div>`;
+            }
+
+
+            return `
+                <div class="match-card bg-white p-6 rounded-2xl shadow-lg border-l-4 ${borderAccentColor}">
+                    <div class="flex items-center justify-between space-x-2 text-gray-500 text-xs mb-4 border-b border-gray-100 pb-2">
+                        <div class="flex items-center">
+                            <span>${leagueEmojis[match.league] || '⚽'}</span>
+                            <span class="font-medium uppercase tracking-wider ml-1">${match.league}</span>
+                        </div>
+                        ${getStatusBadge(match.status)}
+                    </div>
+                    
+                    <div class="flex justify-between items-center mb-4">
+                        ${timeInfo}
+                        ${getPredictionPill(match)}
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <div class="flex flex-col items-center space-y-2 w-1/3 text-center">
+                            ${getTeamIcon(match.homeTeam)}
+                            <span class="text-gray-900 font-bold text-lg">${match.homeTeam}</span>
+                        </div>
+                        
+                        ${scoreDisplay}
+
+                        <div class="flex flex-col items-center space-y-2 w-1/3 text-center">
+                            ${getTeamIcon(match.awayTeam)}
+                            <span class="text-gray-900 font-bold text-lg">${match.awayTeam}</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 pt-3 border-t border-gray-200 text-sm">
+                        <div class="flex justify-between items-center">
+                            <p class="text-gray-600">Confidence:</p>
+                            <span class="font-bold text-green-600">${match.prediction.confidence}%</span>
+                        </div>
+                        <div class="flex justify-between items-center mt-1">
+                            <p class="text-gray-600">Odds (${match.prediction.winner.split(' ')[0]}):</p>
+                            <span class="font-bold text-gray-900">${match.prediction.odds.toFixed(2)}</span>
+                        </div>
+                        <div class="text-center mt-3">
+                            ${buttonHTML}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMatches() {
+            const container = document.getElementById('matchGrid');
+            const toggleButton = document.getElementById('toggleView');
+            const statsPanel = document.getElementById('statsPanel');
+            const filter = document.getElementById('leagueFilter').value;
+            
+            // 1. Filter Matches
+            let filteredMatches;
+            if (currentView === 'upcoming') {
+                 // Show LIVE, UPCOMING, and FINISHED (that don't have a result object, i.e., recent results)
+                filteredMatches = simulatedMatches.filter(match => {
+                    const isUpcomingOrLive = match.status === STATUS.UPCOMING || match.status === STATUS.LIVE;
+                    const isRecentFinished = match.status === STATUS.FINISHED && !match.result;
+                    const isCorrectLeague = filter === 'All' || match.league === filter;
+                    return (isUpcomingOrLive || isRecentFinished) && isCorrectLeague;
+                });
+                if (liveScoreInterval === null) startLiveUpdateSimulation();
+
+            } else {
+                 // Show only FINISHED matches that have a 'result' object (for historical tracking)
+                filteredMatches = simulatedMatches.filter(match => {
+                    const isTrackedPast = match.status === STATUS.FINISHED && match.result;
+                    const isCorrectLeague = filter === 'All' || match.league === filter;
+                    return isTrackedPast && isCorrectLeague;
+                });
+                if (liveScoreInterval) clearInterval(liveScoreInterval);
+            }
+
+            // 2. Update UI State (Buttons, Panels)
+            toggleButton.textContent = currentView === 'upcoming' ? 'Show Past Predictions' : 'Show Live & Upcoming Matches';
+            statsPanel.classList.toggle('hidden', currentView === 'upcoming');
+            
+            // 3. Render Stats (if applicable)
+            if (currentView === 'past') {
+                const trackedMatches = simulatedMatches.filter(m => m.status === STATUS.FINISHED && m.result);
+                const correctCount = trackedMatches.filter(m => m.result.correctPrediction).length;
+                const totalCount = trackedMatches.length;
+                const accuracy = totalCount > 0 ? ((correctCount / totalCount) * 100).toFixed(1) : '0';
+
+                document.getElementById('statTotal').textContent = totalCount;
+                document.getElementById('statSuccess').textContent = correctCount;
+                document.getElementById('statAccuracy').textContent = `${accuracy}%`;
+            }
+
+            // 4. Render Match Cards
+            container.innerHTML = '';
+            if (filteredMatches.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-10 text-gray-500 bg-white rounded-xl shadow-md mt-4 border border-gray-200">
+                        No ${currentView === 'upcoming' ? 'live or upcoming' : 'tracked past'} matches found for the selected filter.
+                    </div>
+                `;
+            } else {
+                filteredMatches.forEach(match => {
+                    container.innerHTML += renderMatchCard(match);
+                });
+            }
+            
+            // 5. Feather Icons Refresh
+            lucide.createIcons();
+        }
+
+        // --- Event Listeners and Initial Setup ---
+
+        function setupFilters() {
+            const leagues = [...new Set(simulatedMatches.map(m => m.league))].sort();
+            const filterSelect = document.getElementById('leagueFilter');
+
+            leagues.forEach(league => {
+                const option = document.createElement('option');
+                option.value = league;
+                option.textContent = `${leagueEmojis[league] || '⚽'} ${league}`;
+                filterSelect.appendChild(option);
+            });
+
+            filterSelect.addEventListener('change', renderMatches);
+            document.getElementById('toggleView').addEventListener('click', () => {
+                currentView = currentView === 'upcoming' ? 'past' : 'upcoming';
+                renderMatches();
+            });
+        }
+        
+        // --- Modal Functions (Unified for Prediction Deep Dive and Post-Match Review) ---
+
+        window.openAnalysisModal = async function(matchId, type) {
+            const match = simulatedMatches.find(m => m.id === matchId);
+            if (!match) return;
+            
+            // UI Elements
+            const modal = document.getElementById('deepDiveModal');
+            const headerTitle = document.getElementById('modalHeaderTitle');
+            const rationaleTitle = document.getElementById('rationaleTitle');
+            const rationaleIcon = document.getElementById('rationaleIcon');
+            const titleElement = document.getElementById('modalMatchTitle');
+            const summaryElement = document.getElementById('modalPredictionSummary');
+            const contentElement = document.getElementById('analysisContent');
+            const loadingElement = document.getElementById('analysisLoading');
+            const sourceLinks = document.getElementById('sourceLinks');
+            const sourceList = document.getElementById('sourceList');
+
+            // Reset UI
+            contentElement.innerHTML = '';
+            sourceLinks.classList.add('hidden');
+            sourceList.innerHTML = '';
+            loadingElement.classList.remove('hidden');
+            modal.classList.remove('hidden');
+
+            let userQuery, systemPrompt, headerIcon;
+
+            if (type === 'PREDICTION' && match.status === STATUS.UPCOMING) {
+                // --- UPCOMING MATCH: Deep Dive Prediction ---
+                headerTitle.innerHTML = '<i data-lucide="brain-circuit" class="w-6 h-6 mr-3 text-green-600"></i> AI Deep Dive Analysis';
+                rationaleTitle.textContent = 'AI Rationale';
+                rationaleIcon.innerHTML = lucide.createIcons()['message-square'].toSvg();
+                rationaleIcon.classList.remove('text-red-600', 'text-green-600');
+                rationaleIcon.classList.add('text-green-600');
+                
+                titleElement.textContent = `${match.homeTeam} vs ${match.awayTeam}`;
+                summaryElement.innerHTML = `
+                    <p class="text-gray-600">Predicted Winner: <span class="text-gray-900 font-bold">${match.prediction.winner}</span></p>
+                    <p class="text-gray-600">Confidence Level: <span class="text-green-600 font-bold">${match.prediction.confidence}%</span></p>
+                    <p class="text-gray-600">Suggested Tip: <span class="text-gray-900 font-bold">${match.prediction.tip}</span></p>
+                `;
+
+                systemPrompt = "You are a professional football analyst. Provide a concise, well-structured, 3-point bulleted rationale. Do not use conversational text or greetings. The output must be markdown.";
+                userQuery = `Act as a specialized sports betting analyst. Given the upcoming match details: ${match.homeTeam} vs ${match.awayTeam} in the ${match.league}, scheduled for ${match.date}. The AI prediction is: ${match.prediction.winner} with ${match.prediction.confidence}% confidence. The suggested tip is: "${match.prediction.tip}". Provide a detailed, 3-point bulleted analysis explaining the rationale behind this prediction, focusing on recent team form, key player news, and head-to-head history.`;
+
+            } else if (type === 'REVIEW' && match.status === STATUS.FINISHED && match.result) {
+                // --- FINISHED MATCH: Post-Match Review ---
+                const outcome = match.result.correctPrediction ? 'SUCCESS' : 'FAILURE';
+                const actualWinner = match.result.winner;
+                const actualScore = `${match.score.home}-${match.score.away}`;
+                const resultColor = match.result.correctPrediction ? 'text-green-600' : 'text-red-600';
+
+                headerTitle.innerHTML = `<i data-lucide="monitor-dot" class="w-6 h-6 mr-3 ${resultColor}"></i> ✨ Post-Match Review & Learning`;
+                rationaleTitle.textContent = 'Outcome Factors Analysis';
+                rationaleIcon.innerHTML = lucide.createIcons()['graduation-cap'].toSvg();
+                rationaleIcon.classList.remove('text-red-600', 'text-green-600');
+                rationaleIcon.classList.add(resultColor);
+                
+                titleElement.textContent = `${match.homeTeam} ${actualScore} ${match.awayTeam} (Final)`;
+                summaryElement.innerHTML = `
+                    <p class="text-gray-600">Original Prediction: <span class="text-gray-900 font-bold">${match.prediction.winner}</span></p>
+                    <p class="text-gray-600">Actual Winner: <span class="text-gray-900 font-bold">${actualWinner}</span></p>
+                    <p class="text-gray-600">Prediction Status: <span class="font-bold ${resultColor}">${outcome}</span></p>
+                `;
+
+                systemPrompt = "You are an expert football post-mortem analyst. Your goal is to provide a neutral, objective explanation for the match outcome. Use Google Search to find real-world context like injuries, minute-by-minute action, and post-game comments.";
+                userQuery = `Analyze the result of the match between ${match.homeTeam} and ${match.awayTeam} in the ${match.league} which finished ${actualScore}. 
+                The prediction was ${match.prediction.winner} with a tip of "${match.prediction.tip}". 
+                The prediction outcome was a ${outcome}. 
+                Provide a detailed, 3-point bulleted analysis explaining the key factors (e.g., specific player performance, tactical errors, red cards, controversial calls, or late goals) that determined the actual ${actualWinner} result and explain why the original prediction was or was not correct. Focus on actionable insights.`;
+            } else {
+                loadingElement.classList.add('hidden');
+                modal.classList.add('hidden');
+                return; // Guard against inappropriate calls
+            }
+
+
+            // --- API Execution ---
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                let response = null;
+                const maxRetries = 3;
+                let delay = 1000;
+
+                for (let i = 0; i < maxRetries; i++) {
+                    try {
+                        response = await fetch(API_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.status !== 429 && response.ok) {
+                            break; // Success, exit retry loop
+                        } else if (i === maxRetries - 1) {
+                            throw new Error('API failed after multiple retries.');
+                        }
+                    } catch (error) {
+                         if (i === maxRetries - 1) throw error; // Re-throw on final failure
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // Exponential backoff
+                }
+                
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+                
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    const text = candidate.content.parts[0].text;
+                    // Simple markdown list conversion for display
+                    contentElement.innerHTML = `<div class="p-3 bg-gray-50 rounded-lg border border-gray-100 whitespace-pre-line">${text.replace(/\n/g, '<br>')}</div>`;
+                    
+                    // Extract and display grounding sources
+                    let sources = [];
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri && source.title);
+                    }
+
+                    if (sources.length > 0) {
+                        sourceLinks.classList.remove('hidden');
+                        sources.slice(0, 3).forEach((source, index) => {
+                            const li = document.createElement('li');
+                            li.innerHTML = `(${index + 1}) <a href="${source.uri}" target="_blank" class="text-blue-600 hover:text-blue-500 transition-colors">${source.title}</a>`;
+                            sourceList.appendChild(li);
+                        });
+                    }
+
+                } else {
+                    contentElement.innerHTML = `<p class="text-red-600">Failed to generate analysis. The AI model returned an unexpected response structure.</p>`;
+                }
+            } catch (error) {
+                console.error("API Call Error:", error);
+                contentElement.innerHTML = `<p class="text-red-600">Error: Could not connect to the AI analysis engine. Please try again.</p>`;
+            } finally {
+                loadingElement.classList.add('hidden');
+                lucide.createIcons();
+            }
+        }
+
+        window.closeModal = function() {
+            document.getElementById('deepDiveModal').classList.add('hidden');
+        }
+
+        // --- Initialize App ---
+        document.addEventListener('DOMContentLoaded', () => {
+            setupFilters();
+            renderMatches();
+            lucide.createIcons();
+            startLiveUpdateSimulation(); 
+        });
+    </script>
+
+</body>
+</html>
